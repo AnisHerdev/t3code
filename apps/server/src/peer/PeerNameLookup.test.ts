@@ -1,4 +1,5 @@
-// oxlint-disable effecttsgo/node-builtin-import -- The test serves a plain HTTP proxy.
+// oxlint-disable effecttsgo/node-builtin-import -- Observe process launches and serve a plain HTTP proxy.
+import * as NodeDiagnosticsChannel from "node:diagnostics_channel";
 import * as NodeHttp from "node:http";
 import type * as NodeNet from "node:net";
 
@@ -157,7 +158,7 @@ it("resolves names in a worker process, which is started again after it ends", a
   }
 });
 
-it("stops the worker process when idle and starts a new one on the next lookup", async () => {
+it("starts the Windows lookup process off the server thread, including after idle shutdown", async () => {
   const exited = Promise.withResolvers<number | undefined>();
   const resolver = PeerNameLookup.makeWorkerResolver({
     executable: process.execPath,
@@ -169,6 +170,12 @@ it("stops the worker process when idle and starts a new one on the next lookup",
       exited.resolve(pid);
     },
   });
+  const launches = NodeDiagnosticsChannel.tracingChannel("child_process.spawn").start;
+  let localLaunches = 0;
+  const launchedHere = () => {
+    localLaunches++;
+  };
+  launches.subscribe(launchedHere);
   try {
     expect(resolver.pid()).toBeUndefined();
     const first = await resolver.lookup("localhost", { all: true });
@@ -184,7 +191,9 @@ it("stops the worker process when idle and starts a new one on the next lookup",
     const secondPid = resolver.pid();
     expect(secondPid).toBeTypeOf("number");
     expect(secondPid).not.toBe(firstPid);
+    expect(localLaunches).toBe(0);
   } finally {
+    launches.unsubscribe(launchedHere);
     resolver.close();
   }
 });

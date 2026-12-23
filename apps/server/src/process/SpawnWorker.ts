@@ -447,13 +447,16 @@ class SpawnWorkerPool {
 
 let sharedPool: SpawnWorkerPool | undefined;
 
+export const spawnWindows: SpawnWorkerPool["spawn"] = (command, args, options) =>
+  (sharedPool ??= new SpawnWorkerPool("win32")).spawn(command, args, options);
+
 /** A piped `child_process.spawn` for Windows launches outside Effect's spawner. */
 export const spawnPiped = (
   command: string,
   args: ReadonlyArray<string>,
   options: Omit<NodeChildProcess.SpawnOptions, "stdio">,
 ) => {
-  const child = (sharedPool ??= new SpawnWorkerPool("win32")).spawn(command, args, {
+  const child = spawnWindows(command, args, {
     ...options,
     stdio: ["pipe", "pipe", "pipe"],
   });

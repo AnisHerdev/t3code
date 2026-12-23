@@ -9,6 +9,7 @@ import * as Context from "effect/Context";
 import type * as Undici from "undici";
 
 import { loadUndici, makeHttp1Dispatcher } from "../outboundHttp.ts";
+import * as SpawnWorker from "../process/SpawnWorker.ts";
 import type { PeerNameLookupReply, PeerNameLookupRequest } from "./peerNameLookupWorker.ts";
 
 /** A lookup that took longer than this marks its name as slow. */
@@ -48,7 +49,7 @@ const workerThreadsForPlatform = (platform: NodeJS.Platform): number =>
 export const WORKER_CONCURRENT = DEFAULT_WORKER_THREADS / 2;
 
 interface RunningWorker {
-  readonly process: NodeChildProcess.ChildProcess;
+  readonly process: Pick<NodeChildProcess.ChildProcess, "pid" | "stdin" | "kill">;
   readonly asked: Map<
     number,
     {
@@ -107,7 +108,8 @@ export const makeWorkerResolver = (host: {
   };
 
   const start = (): RunningWorker => {
-    const started = NodeChildProcess.spawn(
+    const spawn = host.platform === "win32" ? SpawnWorker.spawnWindows : NodeChildProcess.spawn;
+    const started = spawn(
       host.executable,
       [...(host.isExecutable ? [] : [entry]), "__peer-name-lookup"],
       {
